@@ -34,9 +34,8 @@ Options:
     --list-only : list the tests that match the requested patterns without running them
     --verbosity <level> : requested level of console messages, in range 1-6, where 1 is least, 6 is DRUNC debug
     --stop-on-failure : causes the script to stop when one of the integtests reports a failure
+    --no-parallelism : prevents the tests within a given integtest from being run in parallel
     --tmpdir <dir> : specifies a root directory to use for test output, e.g. a directory instead of '/tmp'
-    --concise-output : suppresses run control and DAQApp messages in order to focus on test results
-       - this is equivalent to \"--verbosity 1\", and this option may be removed at some point in time
     -n <number of times to run each individual test, default=1>
     -N <number of times to run the full set of selected tests, default=1>
     --log-retention-count <number of pytest log directories to keep>. This overrides the number from daqsystemtest/pytest.ini
@@ -98,7 +97,7 @@ append_pipe_delimited() {
 # A user-specified command-line value for the tmpdir over-rides the value determined here.
 tmpdir_root=`dst_get_pytest_tmpdir`
 
-GETOPT_TEMP=$(getopt -o hs:r:R:k:x:S:n:N: --long help,stop-on-failure,concise-output,include:,exclude:,test-suite:,tmpdir:,verbosity:,random-subset:,list-only,pytest-options:,log-retention-count:,log-retention-policy:,junit-xml -n "$0" -- "$@")
+GETOPT_TEMP=$(getopt -o hs:r:R:k:x:S:n:N: --long help,stop-on-failure,include:,exclude:,test-suite:,tmpdir:,verbosity:,random-subset:,list-only,pytest-options:,log-retention-count:,log-retention-policy:,junit-xml,no-parallelism -n "$0" -- "$@")
 if [ $? -ne 0 ]; then
     usage
     exit 1
@@ -123,6 +122,7 @@ log_retention_policy_arg=""
 write_junit_xml="false"
 let random_subset_count=0
 only_list_tests=""
+prevent_parallel_pytest=""
 PYTEST_BASE_COMMAND=(pytest -s --tb=short)  # our core pytest command, with DAQ printout included and short pytest traceback
 PYTEST_OPTIONS=()
 BASEREL_PYTEST_SUMMARY_CHOICE="--no-summary"
@@ -265,8 +265,8 @@ while true; do
             PYTEST_BASE_COMMAND+=(-x)  # add the -x option to our pytest command to have it exit on first error
             shift
             ;;
-        --concise-output)
-            PYTEST_OPTIONS+=(--integtest-verbosity 1)
+        --no-parallelism)
+            prevent_parallel_pytest="yes"
             shift
             ;;
         --tmpdir)
@@ -337,6 +337,32 @@ if [[ "${#PYTEST_OPTIONS[@]}" -gt 0 ]]; then
     PYTEST_BASE_COMMAND+=("${PYTEST_OPTIONS[@]}" "--")  # Add the requested options to the pytest command
 fi
 
+# function to modify our PYTEST_COMMAND to parallize the running of the integtest, if possible
+parallelize_if_possible() {
+    if [[ -n "${prevent_parallel_pytest}" ]]; then
+        return
+    fi
+    local -n command_elements=$1
+    full_test_path=${command_elements[-1]}
+    test_dir=`dirname ${full_test_path}`
+    test_name=`basename ${full_test_path}`
+
+    mp_string=`PYTHONPATH=${PYTHONPATH}:${test_dir} python -c "from ${test_name%.*} import maximum_parallelism; maximum_parallelism()" 2>/dev/null`
+    let max_parallel=0+${mp_string:-0}
+    if [[ ${max_parallel} -gt 1 ]]; then
+        declare -r script_name=$(basename "$0")
+        echo
+        echo "*** ${test_name} will be run with ${max_parallel}-way parallelism."
+        echo "*** This will produce very little console output, unless a problem is encountered."
+        echo "*** (The '-no-parallelism' command-line option can be used to turn off parallel running.)"
+        echo
+        # Replace the "-s" in the pytest command with "-n <count>".
+        # Also, pre-pend "python -u" so that console output is displayed in a timely way.
+        tmp_list=(python -u -m "${command_elements[@]:0:1}" "-n" "${max_parallel}" "${command_elements[@]:2}")
+        command_elements=(${tmp_list[@]})
+    fi
+}
+
 # if no test suites and no requested repos were provided, we default to the 'core' test suite
 if [[ "${#requested_suite_list[@]}" -eq 0 ]] && [[ "${#requested_repo_list[@]}" -eq 0 ]]; then
     requested_suite_list+=("core")
@@ -346,7 +372,7 @@ fi
 source dst_set_integtest_env_vars.sh
 source dst_functions_for_integtest_lists.sh
 
-# look up a specified suite of tests
+# function to look up a specified suite of tests
 fetch_test_suite() {
     local -n target_list_ref=$1
     local suite="${2}"
@@ -610,6 +636,7 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                         echo -e "\U1f7e1 WARNING: Please try re-installing ${test_repo} (e.g. 'pip install .') or re-running 'dbt-build'." | CaptureOutput ${ITGRUNNER_LOG_FILE}
                     elif [[ -e "${DST_LOCAL_PYTHON_VENV_DIR}/${test_repo}/integtest/${test_name}" ]]; then
                         PYTEST_COMMAND+=(${DST_LOCAL_PYTHON_VENV_DIR}/${test_repo}/integtest/${test_name})
+                        parallelize_if_possible PYTEST_COMMAND
                         "${PYTEST_COMMAND[@]}" | CaptureOutputNoANSI ${ITGRUNNER_LOG_FILE}
                     else
                         echo ""
@@ -626,6 +653,7 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                         unset 'PYTEST_COMMAND[-1]'
                     fi
                     PYTEST_COMMAND+=(-p no:cacheprovider ${BASEREL_PYTEST_SUMMARY_CHOICE} ${DST_BASEREL_PYTHON_VENV_DIR}/${test_repo}/integtest/${test_name})
+                    parallelize_if_possible PYTEST_COMMAND
                     "${PYTEST_COMMAND[@]}" | CaptureOutputNoANSI ${ITGRUNNER_LOG_FILE}
 
                 else
@@ -640,6 +668,7 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                 if [[ -n "${DST_LOCAL_CPP_SOURCE_DIR}" ]] && \
                    [[ -e "${DST_LOCAL_CPP_SOURCE_DIR}/${test_repo}/integtest/${test_name}" ]]; then
                     PYTEST_COMMAND+=(${DST_LOCAL_CPP_SOURCE_DIR}/${test_repo}/integtest/${test_name})
+                    parallelize_if_possible PYTEST_COMMAND
                     "${PYTEST_COMMAND[@]}" | CaptureOutputNoANSI ${ITGRUNNER_LOG_FILE}
                 elif [[ -n "${DST_BASEREL_CPP_SOURCE_DIR}" ]] && \
                      [[ -e "${DST_BASEREL_CPP_SOURCE_DIR}/${test_repo}/integtest/${test_name}" ]]; then
@@ -648,6 +677,7 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                         unset 'PYTEST_COMMAND[-1]'
                     fi
                     PYTEST_COMMAND+=(-p no:cacheprovider ${BASEREL_PYTEST_SUMMARY_CHOICE} ${DST_BASEREL_CPP_SOURCE_DIR}/${test_repo}/integtest/${test_name})
+                    parallelize_if_possible PYTEST_COMMAND
                     "${PYTEST_COMMAND[@]}" | CaptureOutputNoANSI ${ITGRUNNER_LOG_FILE}
 
                 else
@@ -675,6 +705,7 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                 # and continue.)
                 # This code makes use of a bread-crumb file that is created by the
                 # integrationtest infrastructure.
+                # Return code 4 indicates a pytest command line usage error.
                 if [[ ${pytest_return_code} -ne 4 ]]; then
                     if [[ -z "$exit_nonzero" ]]; then
                         exit_nonzero="true"
@@ -689,14 +720,15 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                             if [[ ${script_start_time} -eq ${INITIAL_TIMESTAMP} ]] && \
                                [[ ${script_pid} -eq ${CURRENT_PID} ]] && \
                                [[ ${individual_test_start_time} -eq ${CURRENT_TIMESTAMP} ]]; then
-                                current_pytest_rundir=$info_file
+                                current_pytest_rundir=`dirname $info_file`
                                 break
                             fi
                         done
 
                         was_successfully_copied=""
                         if [[ -n "${current_pytest_rundir}" ]]; then
-                            pytest_tmpdir=`echo ${current_pytest_rundir} | xargs -r dirname | xargs -r dirname`
+                            current_pytest_instance="`echo ${current_pytest_rundir} | sed \"s,${pytest_user_dir},,\" | cut -d'/' -f2`"
+                            pytest_tmpdir=${pytest_user_dir}/${current_pytest_instance}
                             if [[ -n "${pytest_tmpdir}" ]]; then
                                 pytest_rootdir=`echo ${pytest_tmpdir} | xargs -r dirname`
                                 pytest_basedir=`echo ${pytest_tmpdir} | xargs -r basename`
@@ -717,13 +749,10 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                                         was_successfully_copied="yes"
                                         # 18-Dec-2025, KAB: added the removal of the "current" symbolic links
                                         # from inside the copied directory (since they get broken in the copying)
-                                        rm -f "${new_dir}/configcurrent"
-                                        rm -f "${new_dir}/runcurrent"
+                                        find ${new_dir} -type l -print | grep current | xargs -r rm -f
                                         # 15-Oct-2026, KAB: set permissions so that others can see files from failed tests
-                                        chmod go+rx ${new_dir}
-                                        chmod go+rx ${new_dir}/run*
-                                        chmod go+rx ${new_dir}/config*
-                                        chmod go+rx ${new_dir}/..
+                                        find ${new_dir} -type d -print | xargs -r chmod go+rx
+                                        chmod -v go+rx ${new_dir}/..
                                     fi
                                 fi
                             fi
