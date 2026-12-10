@@ -167,6 +167,13 @@ ignored_logfile_problems = {
     ],
 }
 
+def maximum_parallelism():
+    hostname = os.uname().nodename
+    if "daq.fnal.gov" in hostname:
+        print(6)
+    else:
+        print(4)
+
 # Determine if this computer has enough resources for these tests
 resource_validator = resource_validation.ResourceValidator()
 resource_validator.cpu_count_needs(8, 16)  # 3 for each data source (incl TPG) plus 2 more for everything else
@@ -185,6 +192,7 @@ conf_dict.frame_file = "asset://?label=ProtoWIB&subsystem=readout"  # ProtoWIB
 utility_functions.set_rtcm_trigger_params(conf_dict, trigger_rate=1)
 
 wib_tpg_conf = copy.deepcopy(conf_dict)
+wib_tpg_conf.daq_session_name = "readout_wib_tpg"
 wib_tpg_conf.tpg_enabled = True
 wib_tpg_conf.frame_file = (
     "asset://?checksum=dd156b4895f1b06a06b6ff38e37bd798"  # WIBEth All Zeros
@@ -198,9 +206,11 @@ wib_tpg_conf.config_substitutions.append(
 )
 
 wibeth_conf = copy.deepcopy(conf_dict)
+wibeth_conf.daq_session_name = "readout_wib"
 wibeth_conf.frame_file = "asset://?checksum=dd156b4895f1b06a06b6ff38e37bd798" # WIBEth All Zeros
 
 tde_conf = copy.deepcopy(conf_dict)
+tde_conf.daq_session_name = "readout_tde"
 tde_conf.dro_map_config.det_id = 11
 tde_conf.dro_map_config.crate_id_offset = 5
 tde_conf.dro_map_config.slot_id = 3
@@ -214,6 +224,7 @@ tde_conf.config_substitutions.append(
 )
 
 tde_tpg_conf = copy.deepcopy(tde_conf)
+tde_tpg_conf.daq_session_name = "readout_tde_tpg"
 tde_tpg_conf.tpg_enabled = True
 tde_tpg_conf.config_substitutions.append(
     data_classes.list_element_addition(
@@ -247,12 +258,14 @@ tde_tpg_conf.config_substitutions.append(
 )
 
 daphne_stream_conf = copy.deepcopy(conf_dict)
+daphne_stream_conf.daq_session_name = "readout_daphne_stream"
 daphne_stream_conf.dro_map_config.det_id = 2  # det_id = 2 for HD_PDS
 daphne_stream_conf.frame_file = "asset://?label=DAPHNEStream&subsystem=readout"
 utility_functions.set_rtcm_trigger_params(daphne_stream_conf, readout_window_backshift_ticks=0,
                                           readout_window_before_ticks=62000, readout_window_after_ticks=500)
 
 daphne_eth_stream_conf = copy.deepcopy(conf_dict)
+daphne_eth_stream_conf.daq_session_name = "readout_daphne_eth_stream"
 daphne_eth_stream_conf.dro_map_config.det_id = 2  # det_id = 2 for HD_PDS
 daphne_eth_stream_conf.use_fakedataprod = True
 daphne_eth_stream_conf.fake_data_fragment_type = "DAPHNEEthStream"
@@ -262,12 +275,14 @@ utility_functions.set_rtcm_trigger_params(daphne_eth_stream_conf, readout_window
                                           readout_window_before_ticks=62000, readout_window_after_ticks=500)
 
 daphne_conf = copy.deepcopy(conf_dict)
+daphne_conf.daq_session_name = "readout_daphne"
 daphne_conf.dro_map_config.det_id = 2  # det_id = 2 for HD_PDS
 daphne_conf.frame_file = "asset://?checksum=a8990a9eb3a505d4ded62dfdfa9e2681" # np02vd_run036012_sample_membrane_pds
 utility_functions.set_rtcm_trigger_params(daphne_conf, readout_window_backshift_ticks=0,
                                           readout_window_before_ticks=62000, readout_window_after_ticks=500)
 
 daphne_tpg_conf = copy.deepcopy(daphne_conf)
+daphne_tpg_conf.daq_session_name = "readout_daphne_tpg"
 daphne_tpg_conf.tpg_enabled = True
 daphne_tpg_conf.config_substitutions.append(
     data_classes.attribute_substitution(
@@ -278,6 +293,7 @@ daphne_tpg_conf.config_substitutions.append(
 )
 
 daphne_eth_conf = copy.deepcopy(conf_dict)
+daphne_eth_conf.daq_session_name = "readout_daphne_eth"
 daphne_eth_conf.dro_map_config.det_id = 2  # det_id = 2 for HD_PDS
 #daphne_eth_conf.use_fakedataprod = True
 #daphne_eth_conf.fake_data_fragment_type = "DAPHNEEth"
@@ -288,6 +304,7 @@ utility_functions.set_rtcm_trigger_params(daphne_eth_conf, readout_window_backsh
                                           readout_window_before_ticks=62000, readout_window_after_ticks=500)
 
 daphne_eth_tpg_conf = copy.deepcopy(daphne_eth_conf)
+daphne_eth_tpg_conf.daq_session_name = "readout_daphne_eth_tpg"
 daphne_eth_tpg_conf.tpg_enabled = True
 daphne_eth_tpg_conf.config_substitutions.append(
     data_classes.attribute_substitution(
@@ -298,12 +315,14 @@ daphne_eth_tpg_conf.config_substitutions.append(
 )
 
 bern_crt_conf = copy.deepcopy(conf_dict)
+bern_crt_conf.daq_session_name = "readout_bern_crt"
 bern_crt_conf.dro_map_config.det_id = 12
 bern_crt_conf.frame_file = "asset://?checksum=dd156b4895f1b06a06b6ff38e37bd798" # WIBEth All Zeros
 utility_functions.set_rtcm_trigger_params(bern_crt_conf, readout_window_before_ticks=8000,
                                           readout_window_after_ticks=10)
 
 grenoble_crt_conf = copy.deepcopy(conf_dict)
+grenoble_crt_conf.daq_session_name = "readout_grenoble_crt"
 grenoble_crt_conf.dro_map_config.det_id = 13
 grenoble_crt_conf.frame_file = "asset://?checksum=dd156b4895f1b06a06b6ff38e37bd798" # WIBEth All Zeros
 utility_functions.set_rtcm_trigger_params(grenoble_crt_conf, readout_window_before_ticks=8000,
@@ -347,12 +366,18 @@ dunerc_command_list = (
 
 # The tests themselves
 
-def test_dunerc_success(run_dunerc, caplog):
+def test_all_aspects(run_dunerc, caplog):
+    check_dunerc_success(run_dunerc, caplog)
+    check_log_files(run_dunerc)
+    check_data_files(run_dunerc)
+
+
+def check_dunerc_success(run_dunerc, caplog):
     # checks for run control success, problems during pytest setup, etc.
     utility_functions.basic_checks(run_dunerc, caplog, print_test_name=True)
 
 
-def test_log_files(run_dunerc):
+def check_log_files(run_dunerc):
     if check_for_logfile_errors:
         # Check that there are no warnings or errors in the log files
         assert log_file_checks.logs_are_error_free(
@@ -361,7 +386,7 @@ def test_log_files(run_dunerc):
         )
 
 
-def test_data_files(run_dunerc):
+def check_data_files(run_dunerc):
     local_expected_event_count = expected_event_count
     local_event_count_tolerance = expected_event_count_tolerance
     fragment_check_list = [triggercandidate_frag_params]
