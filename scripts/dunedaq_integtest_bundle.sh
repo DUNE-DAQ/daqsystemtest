@@ -752,7 +752,7 @@ while [[ ${full_set_loop_count} -lt ${full_set_requested_interations} ]]; do
                                         find ${new_dir} -type l -print | grep current | xargs -r rm -f
                                         # 15-Oct-2026, KAB: set permissions so that others can see files from failed tests
                                         find ${new_dir} -type d -print | xargs -r chmod go+rx
-                                        chmod -v go+rx ${new_dir}/..
+                                        chmod go+rx ${new_dir}/..
                                     fi
                                 fi
                             fi
