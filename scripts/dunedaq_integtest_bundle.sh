@@ -353,12 +353,12 @@ parallelize_if_possible() {
         declare -r script_name=$(basename "$0")
         echo
         echo "*** ${test_name} will be run with ${max_parallel}-way parallelism."
-        echo "*** This will produce very little console output, unless a problem is encountered."
+        echo "*** The results of the tests will be printed out when all of them have finished."
         echo "*** (The '-no-parallelism' command-line option can be used to turn off parallel running.)"
         echo
-        # Replace the "-s" in the pytest command with "-n <count>".
+        # Replace the "-s" in the pytest command with "-n <count> -rP".
         # Also, pre-pend "python -u" so that console output is displayed in a timely way.
-        tmp_list=(python -u -m "${command_elements[@]:0:1}" "-n" "${max_parallel}" "${command_elements[@]:2}")
+        tmp_list=(python -u -m "${command_elements[@]:0:1}" "-n" "${max_parallel}" "-rP" "${command_elements[@]:2}")
         command_elements=(${tmp_list[@]})
     fi
 }
