@@ -168,11 +168,8 @@ ignored_logfile_problems = {
 }
 
 def maximum_parallelism():
-    hostname = os.uname().nodename
-    if "daq.fnal.gov" in hostname:
-        print(6)
-    else:
-        print(4)
+    maxp = int(os.cpu_count() / 8)
+    print(min(maxp, len(confgen_arguments)))
 
 # Determine if this computer has enough resources for these tests
 resource_validator = resource_validation.ResourceValidator()
@@ -190,6 +187,15 @@ conf_dict.config_session_name = "readout"
 conf_dict.tpg_enabled = False
 conf_dict.frame_file = "asset://?label=ProtoWIB&subsystem=readout"  # ProtoWIB
 utility_functions.set_rtcm_trigger_params(conf_dict, trigger_rate=1)
+
+conf_dict.config_substitutions.append(
+    data_classes.attribute_substitution(
+        obj_class="TCDataProcessor",     # 11-Dec-2026, KAB: turned off the merging of
+        obj_id="def-tc-processor",       # overlapping TCs so that we can have one type
+        updates={                        # of trigger in each TriggerRecord.
+            "merge_overlapping_tcs": False
+        },)
+)
 
 wib_tpg_conf = copy.deepcopy(conf_dict)
 wib_tpg_conf.daq_session_name = "readout_wib_tpg"
@@ -340,12 +346,12 @@ for crt_conf in (bern_crt_conf, grenoble_crt_conf):
     )
 
 confgen_arguments = {
-    "WIBEth_System": wibeth_conf,
-    "WIBEth_TPG_System": wib_tpg_conf,
+    "WIBEth_System": wibeth_conf,         # 4 CPU, 3 GB of RAM
+    "WIBEth_TPG_System": wib_tpg_conf,    # 4 CPU, 3 GB of RAM
     "DAPHNE_Stream_System": daphne_stream_conf,
     "DAPHNEEthStream_System": daphne_eth_stream_conf,
     "DAPHNE_System": daphne_conf,
-    "DAPHNE_TPG_System": daphne_tpg_conf,
+    "DAPHNE_TPG_System": daphne_tpg_conf,  # 4 CPU, 5 GB of RAM
     "DAPHNEEth_System": daphne_eth_conf,
     # TODO: re-enable once realistic asset file exists for DAPHNEEth
     # "DAPHNEEth_TPG_System": daphne_eth_tpg_conf,
