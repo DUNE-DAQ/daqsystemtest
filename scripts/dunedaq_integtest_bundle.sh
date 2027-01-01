@@ -347,7 +347,7 @@ parallelize_if_possible() {
     test_dir=`dirname ${full_test_path}`
     test_name=`basename ${full_test_path}`
 
-    mp_string=`PYTHONPATH=${PYTHONPATH}:${test_dir} python -c "from ${test_name%.*} import maximum_parallelism; maximum_parallelism()" 2>/dev/null`
+    mp_string=`PYTHONPATH=${PYTHONPATH}:${test_dir} python -c "import importlib; tmp_mod=importlib.import_module(\"${test_name%.*}\"); tmp_mod.maximum_parallelism()" 2>/dev/null`
     let max_parallel=0+${mp_string:-0}
     if [[ ${max_parallel} -gt 1 ]]; then
         declare -r script_name=$(basename "$0")
