@@ -1,4 +1,5 @@
 import pytest
+import os
 import copy
 import urllib.request
 
@@ -115,6 +116,10 @@ ignored_logfile_problems = {
 # More information is provided about each of these below [coming soon!].
 #
 
+def maximum_parallelism():
+    maxp = int(os.cpu_count() / 16)
+    print(min(maxp, len(confgen_arguments)))
+
 # Determine if this computer has enough resources for these tests
 resource_validator = resource_validation.ResourceValidator()
 resource_validator.cpu_count_needs(22, 44)  # 3 for each data source (incl TPG) plus 4 more for everything else
@@ -129,6 +134,7 @@ conf_dict.dro_map_config.n_streams = number_of_data_producers
 conf_dict.dro_map_config.n_apps = number_of_readout_apps
 conf_dict.op_env = "integtest"
 conf_dict.config_session_name = "3ru3df"
+conf_dict.daq_session_name = "3ru3df_wib"
 conf_dict.tpg_enabled = False
 conf_dict.n_df_apps = number_of_dataflow_apps
 utility_functions.set_rtcm_trigger_params(conf_dict, trigger_rate=trigger_rate)
@@ -140,6 +146,7 @@ conf_dict.config_substitutions.append(
 )
 
 swtpg_conf = copy.deepcopy(conf_dict)
+swtpg_conf.daq_session_name = "3ru3df_wib_tpg"
 swtpg_conf.tpg_enabled = True
 swtpg_conf.frame_file = (
     "asset://?checksum=dd156b4895f1b06a06b6ff38e37bd798"  # WIBEth All Zeros
@@ -185,12 +192,18 @@ dunerc_command_list += "scrap terminate".split()
 # The tests themselves
 
 
-def test_dunerc_success(run_dunerc, caplog):
+def test_all_aspects(run_dunerc, caplog):
+    check_dunerc_success(run_dunerc, caplog)
+    check_log_files(run_dunerc)
+    check_data_files(run_dunerc)
+
+
+def check_dunerc_success(run_dunerc, caplog):
     # checks for run control success, problems during pytest setup, etc.
     utility_functions.basic_checks(run_dunerc, caplog, print_test_name=True)
 
 
-def test_log_files(run_dunerc):
+def check_log_files(run_dunerc):
     if check_for_logfile_errors:
         # Check that there are no warnings or errors in the log files
         assert log_file_checks.logs_are_error_free(
@@ -199,7 +212,7 @@ def test_log_files(run_dunerc):
         )
 
 
-def test_data_files(run_dunerc):
+def check_data_files(run_dunerc):
     local_expected_event_count = expected_event_count
     local_event_count_tolerance = expected_event_count_tolerance
     low_number_of_files = expected_number_of_data_files

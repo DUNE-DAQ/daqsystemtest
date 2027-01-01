@@ -1,4 +1,5 @@
 import pytest
+import os
 import copy
 import math
 import urllib.request
@@ -91,6 +92,10 @@ ignored_logfile_problems = {
     ],
 }
 
+def maximum_parallelism():
+    maxp = int(os.cpu_count() / 16)
+    print(min(maxp, len(confgen_arguments)))
+
 # Determine if this computer has enough resources for these tests
 resource_validator = resource_validation.ResourceValidator()
 resource_validator.cpu_count_needs(30, 60)  # 3 for each data source (incl TPG) plus 3 more for everything else
@@ -105,6 +110,7 @@ conf_dict.dro_map_config.n_streams = number_of_data_producers
 conf_dict.dro_map_config.n_apps = number_of_readout_apps
 conf_dict.op_env = "integtest"
 conf_dict.config_session_name = "3ru1df"
+conf_dict.daq_session_name = "3ru1df_wib"
 conf_dict.tpg_enabled = False
 utility_functions.set_rtcm_trigger_params(conf_dict, trigger_rate=trigger_rate)
 # To verify that the ability to have run control start the Connectivity Service continues to
@@ -124,6 +130,7 @@ conf_dict.config_substitutions.append(
 )
 
 swtpg_conf = copy.deepcopy(conf_dict)
+swtpg_conf.daq_session_name = "3ru1df_wib_tpg"
 swtpg_conf.tpg_enabled = True
 swtpg_conf.frame_file = (
     "asset://?checksum=dd156b4895f1b06a06b6ff38e37bd798"  # WIBEth All Zeros
@@ -162,12 +169,18 @@ dunerc_command_list += "scrap terminate".split()
 
 # The tests themselves
 
-def test_dunerc_success(run_dunerc, caplog):
+def test_all_aspects(run_dunerc, caplog):
+    check_dunerc_success(run_dunerc, caplog)
+    check_log_files(run_dunerc)
+    check_data_files(run_dunerc)
+
+
+def check_dunerc_success(run_dunerc, caplog):
     # checks for run control success, problems during pytest setup, etc.
     utility_functions.basic_checks(run_dunerc, caplog, print_test_name=True)
 
 
-def test_log_files(run_dunerc):
+def check_log_files(run_dunerc):
     # Check that the ConnSvc log file has the name that run control uses
     if not any(
         f"{run_dunerc.daq_session_name}_local-connection-server" in str(logname) for logname in run_dunerc.log_files
@@ -183,7 +196,7 @@ def test_log_files(run_dunerc):
         )
 
 
-def test_data_files(run_dunerc):
+def check_data_files(run_dunerc):
     local_expected_event_count = expected_event_count
     local_event_count_tolerance = expected_event_count_tolerance
     fragment_check_list = [triggercandidate_frag_params, hsi_frag_params, wibeth_frag_params]

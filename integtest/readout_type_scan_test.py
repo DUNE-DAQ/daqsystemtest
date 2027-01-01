@@ -168,7 +168,7 @@ ignored_logfile_problems = {
 }
 
 def maximum_parallelism():
-    maxp = int(os.cpu_count() / 8)
+    maxp = int(os.cpu_count() / 16)
     print(min(maxp, len(confgen_arguments)))
 
 # Determine if this computer has enough resources for these tests

@@ -52,6 +52,10 @@ ignored_logfile_problems = {
     ],
 }
 
+def maximum_parallelism():
+    maxp = int(os.cpu_count() / 8)
+    print(min(maxp, len(confgen_arguments)))
+
 # Determine if this computer has enough resources for these tests
 resource_validator = resource_validation.ResourceValidator()
 resource_validator.cpu_count_needs(4, 8)  # 4 for everything
@@ -68,11 +72,13 @@ conf_dict = data_classes.integtest_params_for_generated_dunedaq_config()
 conf_dict.object_databases = ["config/daqsystemtest/integrationtest-objects.data.xml"]
 conf_dict.op_env = "integtest"
 conf_dict.config_session_name = "fakedata"
+conf_dict.daq_session_name = "fakedata_baseline_window"
 conf_dict.use_fakedataprod = True
 conf_dict.dro_map_config.n_streams = number_of_data_producers
 utility_functions.set_rtcm_trigger_params(conf_dict, trigger_rate=1)
 
 doublewindow_conf = copy.deepcopy(conf_dict)
+doublewindow_conf.daq_session_name = "fakedata_double_window"
 utility_functions.set_rtcm_trigger_params(doublewindow_conf, readout_window_backshift_ticks=0,
                                           readout_window_before_ticks=2000, readout_window_after_ticks=2001)
 
@@ -103,12 +109,18 @@ dunerc_command_list += "scrap terminate".split()
 
 # The tests themselves
 
-def test_dunerc_success(run_dunerc, caplog):
+def test_all_aspects(run_dunerc, caplog):
+    check_dunerc_success(run_dunerc, caplog)
+    check_log_files(run_dunerc)
+    check_data_files(run_dunerc)
+
+
+def check_dunerc_success(run_dunerc, caplog):
     # checks for run control success, problems during pytest setup, etc.
     utility_functions.basic_checks(run_dunerc, caplog, print_test_name=True)
 
 
-def test_log_files(run_dunerc):
+def check_log_files(run_dunerc):
     if check_for_logfile_errors:
         # Check that there are no warnings or errors in the log files
         assert log_file_checks.logs_are_error_free(
@@ -117,7 +129,7 @@ def test_log_files(run_dunerc):
         )
 
 
-def test_data_files(run_dunerc):
+def check_data_files(run_dunerc):
     local_expected_event_count = expected_event_count
     local_event_count_tolerance = expected_event_count_tolerance
     frag_params = wibeth_frag_params
